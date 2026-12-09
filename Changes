@@ -42,3 +42,13 @@ Revision history for Perl extension Proc::InvokeEditor.
 
 1.12 15 Aug 2017
   - Properly generate META.json
+
+1.13
+  - Security hardening: the keep_file path now reopens the file with
+    O_NOFOLLOW (where available), forces mode 0600, and verifies it is a
+    regular file owned by the current user; the edited result is read back
+    with the same protections, so symlink substitution causes an error
+    instead of an arbitrary read/write.
+  - Replace Carp::Assert assert() calls (no-ops unless $Carp::Assert::DEBUG
+    is set) with croak() so input validation always runs; drop the
+    Carp::Assert dependency.
