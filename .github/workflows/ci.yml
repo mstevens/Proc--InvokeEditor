@@ -37,6 +37,15 @@ jobs:
         with:
           perl-version: ${{ matrix.perl }}
           enable-modules-cache: false
+      # Older Perls may lack the gzip support cpanm uses for the CPAN index.
+      - name: Prepare the CPAN index for Perl 5.8.9
+        if: matrix.perl == '5.8.9'
+        shell: bash
+        run: |
+          index="$RUNNER_TEMP/02packages.details.txt"
+          curl -fsSL --retry 3 https://cpan.metacpan.org/modules/02packages.details.txt.gz -o "$index.gz"
+          gzip -dc "$index.gz" > "$index"
+          echo "PERL_CPANM_OPT=$PERL_CPANM_OPT --mirror-index $index" >> "$GITHUB_ENV"
       - name: Install dependencies
         run: cpanm --notest --skip-satisfied IPC::Cmd 'File::Spec~0.82' 'File::Temp~0.12' 'Test::More~0.08' 'Test::Harness~3.00'
       - run: prove -lr t
