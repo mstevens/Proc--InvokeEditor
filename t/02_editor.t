@@ -1,8 +1,9 @@
 #!/usr/local/bin/perl -w
 
 use strict;
+use File::Basename qw(basename dirname);
 use Proc::InvokeEditor;
-use Test::More tests => 11;
+use Test::More tests => 18;
 
 # create a new object?
 my $e = new Proc::InvokeEditor;
@@ -22,9 +23,9 @@ is(Proc::InvokeEditor->new(cleanup => undef)->cleanup, 1,
    'Undefined cleanup preserves the default');
 
 # set and get cleanup
-$e->cleanup(1);
+$e->cleanup(0);
 my $cleanup = $e->cleanup;
-is($cleanup, 1, 'Cleanup can be set');
+is($cleanup, 0, 'Cleanup can be disabled after construction');
 
 # prepend something to editors, see if it works
 $e->editors_prepend(['vim']);
@@ -43,10 +44,34 @@ my $f = Proc::InvokeEditor->first_usable;
 ok(defined $f, 'first usable editor was defined');
 is(ref($f), 'ARRAY', 'usable editor was an array');
 
-#my $templ = "PLEASE SAVE THIS FILE WITHOUT CHANGES\n";
-#my $edited_text = Proc::InvokeEditor->edit($templ);
-#is($edited_text, $templ, "template saved unchanged successfully");
-#my @templ_lines = ("PLEASE SAVE THIS", "WITH NO CHANGES");
-#my @edit_lines = Proc::InvokeEditor->edit(\@templ_lines);
-#ok(eq_array(\@templ_lines, \@edit_lines), 'array template saved unchanged fine');
-#
+eval { Proc::InvokeEditor->new('cleanup') };
+like($@, qr/even number of parameters/, 'reject an incomplete constructor option');
+
+eval { Proc::InvokeEditor->new(editors => 'vi')->edit('text') };
+like($@, qr/array reference of editors/, 'reject a malformed editor list on edit');
+
+{
+    local $ENV{INVOKE_EDITOR_MISSING};
+    delete $ENV{INVOKE_EDITOR_MISSING};
+    my @before = @{$e->editors};
+    is_deeply($e->editors_env(['INVOKE_EDITOR_MISSING']), \@before,
+              'ignore missing environment variables');
+    is_deeply($e->editors_env([]), \@before, 'empty environment list is a no-op');
+}
+
+{
+    local $ENV{PATH} = dirname($^X);
+    $e->editors([undef, '', 'no-such-editor']);
+    eval { $e->first_usable };
+    like($@, qr/Couldn't find an editor/, 'report when no editor can be found');
+    $e->editors([@{$e->editors}, basename($^X) . ' -w']);
+    is_deeply($e->first_usable, [$^X, '-w'], 'search PATH and preserve arguments');
+}
+
+{
+    # Exercise Windows argument parsing using a real executable on this host.
+    local $^O = 'MSWin32';
+    $e->editors([qq{"$^X" "C:\\Program Files\\config.ini"}]);
+    is_deeply($e->first_usable, [$^X, 'C:\Program Files\config.ini'],
+              'Windows parsing preserves quoted arguments and backslashes');
+}

@@ -71,3 +71,26 @@ jobs:
       - run: dzil build
       - name: Check generated README
         run: git diff --exit-code -- README.md
+
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          perl-version: 'latest'
+          enable-modules-cache: false
+      - run: cpanm --notest Devel::Cover
+      - name: Measure module coverage
+        run: |
+          HARNESS_PERL_SWITCHES=-MDevel::Cover prove -lr t
+          cover -select_re '^lib/' -report html -outputdir coverage
+          test -s coverage/coverage.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perl-coverage
+          path: coverage/
+          if-no-files-found: error
