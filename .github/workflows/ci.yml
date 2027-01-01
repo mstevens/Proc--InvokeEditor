@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PERL_CPANM_OPT: --mirror https://cpan.metacpan.org --mirror-only
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Perl ${{ matrix.perl }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        perl: ['5.8.9', '5.16', '5.32', '5.40', 'latest']
+        include:
+          - os: macos-15
+            perl: 'latest'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          perl-version: ${{ matrix.perl }}
+          enable-modules-cache: false
+      - name: Install dependencies
+        run: cpanm --notest --skip-satisfied IPC::Cmd 'File::Spec~0.82' 'File::Temp~0.12' 'Test::More~0.08' 'Test::Harness~3.00'
+      - run: prove -lr t
+
+  distribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          perl-version: 'latest'
+          enable-modules-cache: false
+      - name: Install Dist::Zilla and author dependencies
+        shell: bash
+        run: |
+          cpanm --notest Dist::Zilla
+          dzil authordeps --missing | xargs -r cpanm --notest
+          dzil listdeps --author --missing | xargs -r cpanm --notest
+      - run: dzil test
+      - run: dzil build
+      - name: Check generated README
+        run: git diff --exit-code -- README.md
